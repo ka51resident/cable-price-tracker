@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import datetime as dt  # noqa: E402
 
-from update_prices import parse_comex_chart, parse_metal_table, parse_number  # noqa: E402
+from update_prices import default_years, parse_comex_chart, parse_metal_table, parse_number  # noqa: E402
 
 SAMPLE = """
 <html><body><table>
@@ -47,6 +47,9 @@ def main() -> int:
     summer = '{"chart":{"result":[{"meta":{"gmtoffset":-18000},"timestamp":[%d],"indicators":{"quote":[{"close":[6.1]}]}}]}}' % int(
         (dt.datetime(2026, 10, 5, 4, 0) - dt.datetime(1970, 1, 1)).total_seconds())
     assert parse_comex_chart(summer, (0.5, 30.0), dt.date(2026, 11, 22)) == {"2026-10-05": 6.1}
+    # New year: January runs must also read the previous year.
+    assert default_years(dt.date(2027, 1, 2)) == [2026, 2027]
+    assert default_years(dt.date(2027, 2, 1)) == [2027]
     print("parser self-test passed")
     return 0
 

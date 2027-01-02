@@ -162,21 +162,22 @@ def update_metal(name: str, years: list[int]) -> int:
     field, path, valid = METALS[name]
     existing = read_csv(path)
     before = dict(existing)
-    this_year = dt.date.today().year
     fetched = 0
     for year in years:
-        url = METAL_URL.format(field=field)
-        if year != this_year:
-            url += f"&year={year}"
+        url = METAL_URL.format(field=field) + f"&year={year}"
         parsed = parse_metal_table(http_get(url), valid)
         if not parsed:
-            raise RuntimeError(
-                f"No {name} prices could be read from {url}. "
-                "The source page layout has probably changed."
-            )
+            # Normal in the first days of January, before the new year's first price.
+            print(f"{name}: no rows for {year} yet")
+            continue
         fetched += len(parsed)
         for date, (cash, three) in parsed.items():
             existing[date] = [f"{cash:.2f}", "" if three is None else f"{three:.2f}"]
+    if not fetched:
+        raise RuntimeError(
+            f"No {name} prices could be read for {years}. "
+            "The source page layout has probably changed."
+        )
     write_csv(path, ["date", "cash", "three_month"], existing)
     changed = sum(1 for d in existing if before.get(d) != existing[d])
     print(f"{name}: read {fetched} rows, {changed} new or changed, latest {max(existing)}")
@@ -332,6 +333,13 @@ def build_outputs() -> None:
     print(f"built prices.json: {len(daily)} days, {len(monthly)} months, latest {payload['latest']}")
 
 
+def default_years(today: dt.date) -> list[int]:
+    """Years a normal run fetches. January also re-reads the previous year, so
+    the last prices of December are not lost and an empty new-year table is
+    not mistaken for a broken source."""
+    return [today.year - 1, today.year] if today.month == 1 else [today.year]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--years", nargs="*", type=int, help="years to fetch (default: current year)")
@@ -340,7 +348,7 @@ def main() -> int:
 
     failures: list[str] = []
     if not args.offline:
-        years = sorted(set(args.years or [dt.date.today().year]))
+        years = sorted(set(args.years or default_years(dt.date.today())))
         for name in METALS:
             try:
                 update_metal(name, years)
